@@ -1,0 +1,42 @@
+name: CD — Terraform Apply & Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write   # OIDC — no stored AWS keys
+
+jobs:
+  deploy:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.0"
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-deploy
+          aws-region: eu-west-2
+
+      - name: Terraform Init
+        working-directory: terraform
+        run: terraform init
+
+      - name: Terraform Apply
+        working-directory: terraform
+        run: terraform apply -auto-approve -var="environment=prod"
+
+      - name: Output API URL
+        working-directory: terraform
+        run: |
+          echo "### Deployed API URL" >> $GITHUB_STEP_SUMMARY
+          echo "\`$(terraform output -raw api_url)\`" >> $GITHUB_STEP_SUMMARY
